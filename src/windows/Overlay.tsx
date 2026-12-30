@@ -32,11 +32,13 @@ export default function Overlay() {
       setRegion(s.region);
       setPoint(s.point);
       setMode({ kind: "single", session: s });
+      window.focus();
     };
     const openRegions = (s: { roblox: { w: number; h: number }; bar: RelRect; drop: RelRect }) => {
       setRegions({ bar: s.bar, drop: s.drop });
       setActive("bar");
       setMode({ kind: "regions", roblox: { w: s.roblox.w, h: s.roblox.h } });
+      window.focus();
     };
     const sync = async () => {
       try {
@@ -45,7 +47,6 @@ export default function Overlay() {
         else if (p.kind === "single") openSingle(p.session);
         else openRegions(p.session);
       } catch {
-        /* backend not ready */
       }
     };
     const subs = [
@@ -109,9 +110,13 @@ export default function Overlay() {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (mode.kind === "idle") return;
-      if (e.key === "Escape") cancel();
-      else if (e.key === "Enter") commit();
-      else if (mode.kind === "regions") {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cancel();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        commit();
+      } else if (mode.kind === "regions") {
         if (e.key === "Tab") {
           e.preventDefault();
           setActive((a) => (a === "bar" ? "drop" : "bar"));
@@ -129,8 +134,8 @@ export default function Overlay() {
         }
       }
     };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
   });
 
   const { w: W, h: H } = size;

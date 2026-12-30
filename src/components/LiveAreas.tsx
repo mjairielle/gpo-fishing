@@ -27,7 +27,6 @@ export function LiveAreas() {
           setDrop(d);
         }
       } catch {
-        /* Roblox hidden or capture failed; keep last frame */
       }
     };
     tick();

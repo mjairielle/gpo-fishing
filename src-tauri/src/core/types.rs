@@ -190,6 +190,7 @@ pub struct WindowInfo {
 pub enum MouseButton {
     Left,
     Right,
+    Middle,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

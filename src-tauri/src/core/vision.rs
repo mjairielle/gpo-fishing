@@ -101,7 +101,7 @@ fn largest_run(counts: &[u32], min: u32, max_gap: usize) -> Option<Span> {
     let mut last_hit = 0usize;
     let consider = |start: usize, end: usize, best: &mut Option<Span>| {
         let span = Span { start, end };
-        if best.map_or(true, |b| span.len() > b.len()) {
+        if best.is_none_or(|b| span.len() > b.len()) {
             *best = Some(span);
         }
     };

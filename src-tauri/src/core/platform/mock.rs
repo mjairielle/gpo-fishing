@@ -1,16 +1,35 @@
-use std::collections::VecDeque;
-use std::sync::Arc;
+#[cfg(any(test, feature = "ocr-none"))]
+pub struct NoOcr;
 
+#[cfg(any(test, feature = "ocr-none"))]
+impl super::Ocr for NoOcr {
+    fn available(&self) -> bool {
+        false
+    }
+    fn read(&self, _frame: &crate::core::types::Frame) -> super::Result<String> {
+        Err(super::PlatformError::OcrUnavailable)
+    }
+}
+
+#[cfg(test)]
+use std::collections::VecDeque;
+
+#[cfg(test)]
 use parking_lot::Mutex;
 
-use super::{Capture, GameWindow, Input, Ocr, Platform, PlatformError, Result};
+#[cfg(test)]
+use super::{Capture, GameWindow, Input, Ocr, PlatformError, Result};
+
+#[cfg(test)]
 use crate::core::types::{Frame, Key, MouseButton, PxPoint, PxRect, WindowInfo};
 
+#[cfg(test)]
 #[derive(Default)]
 pub struct MockWindow {
     pub info: Mutex<Option<WindowInfo>>,
 }
 
+#[cfg(test)]
 impl GameWindow for MockWindow {
     fn find(&self) -> Option<WindowInfo> {
         *self.info.lock()
@@ -20,18 +39,21 @@ impl GameWindow for MockWindow {
     }
 }
 
+#[cfg(test)]
 #[derive(Default)]
 pub struct ScriptedCapture {
     pub frames: Mutex<VecDeque<Frame>>,
     pub last: Mutex<Option<Frame>>,
 }
 
+#[cfg(test)]
 impl ScriptedCapture {
     pub fn push(&self, f: Frame) {
         self.frames.lock().push_back(f);
     }
 }
 
+#[cfg(test)]
 impl Capture for ScriptedCapture {
     fn grab(&self, _rect: PxRect) -> Result<Frame> {
         let mut q = self.frames.lock();
@@ -46,21 +68,23 @@ impl Capture for ScriptedCapture {
     }
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputEvent {
     Move(PxPoint),
     Button(MouseButton, bool),
     Key(Key, bool),
     Wheel(i32),
-    Text(String),
 }
 
+#[cfg(test)]
 #[derive(Default)]
 pub struct RecordingInput {
     pub events: Mutex<Vec<InputEvent>>,
     pub pos: Mutex<PxPoint>,
 }
 
+#[cfg(test)]
 impl Input for RecordingInput {
     fn move_to(&self, p: PxPoint) {
         *self.pos.lock() = p;
@@ -75,47 +99,23 @@ impl Input for RecordingInput {
     fn wheel(&self, delta: i32) {
         self.events.lock().push(InputEvent::Wheel(delta));
     }
-    fn type_text(&self, s: &str) {
-        self.events.lock().push(InputEvent::Text(s.to_string()));
-    }
     fn cursor(&self) -> PxPoint {
         *self.pos.lock()
     }
-    fn screen(&self) -> PxRect {
-        PxRect { x: 0, y: 0, w: 1920, h: 1080 }
-    }
 }
 
-pub struct NoOcr;
-
-impl Ocr for NoOcr {
-    fn available(&self) -> bool {
-        false
-    }
-    fn read(&self, _frame: &Frame) -> Result<String> {
-        Err(PlatformError::OcrUnavailable)
-    }
-}
-
+#[cfg(test)]
 #[derive(Default)]
 pub struct ScriptedOcr {
     pub texts: Mutex<VecDeque<String>>,
 }
 
+#[cfg(test)]
 impl Ocr for ScriptedOcr {
     fn available(&self) -> bool {
         true
     }
     fn read(&self, _frame: &Frame) -> Result<String> {
         Ok(self.texts.lock().pop_front().unwrap_or_default())
-    }
-}
-
-pub fn platform() -> Platform {
-    Platform {
-        window: Arc::new(MockWindow::default()),
-        capture: Arc::new(ScriptedCapture::default()),
-        input: Arc::new(RecordingInput::default()),
-        ocr: Arc::new(NoOcr),
     }
 }

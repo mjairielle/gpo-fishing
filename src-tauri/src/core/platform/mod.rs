@@ -3,8 +3,7 @@ use std::sync::Arc;
 use crate::core::types::{Frame, Key, MouseButton, PxPoint, PxRect, WindowInfo};
 
 pub mod mock;
-#[cfg(windows)]
-pub mod windows;
+pub mod linux;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlatformError {
@@ -36,9 +35,7 @@ pub trait Input: Send + Sync {
     fn button(&self, b: MouseButton, down: bool);
     fn key(&self, k: Key, down: bool);
     fn wheel(&self, delta: i32);
-    fn type_text(&self, s: &str);
     fn cursor(&self) -> PxPoint;
-    fn screen(&self) -> PxRect;
 }
 
 pub trait Ocr: Send + Sync {
@@ -54,27 +51,22 @@ pub struct Platform {
     pub ocr: Arc<dyn Ocr>,
 }
 
-#[cfg(windows)]
 pub fn build() -> Platform {
+    let x11 = Arc::new(linux::X11::new());
     Platform {
-        window: Arc::new(windows::window::Win32Window::new("Roblox")),
-        capture: Arc::new(windows::capture_dxgi::DxgiCapture::new()),
-        input: Arc::new(windows::input::SendInputBackend::new()),
+        window: Arc::new(linux::window::X11Window::new(Arc::clone(&x11))),
+        capture: Arc::new(linux::capture::X11Capture::new(Arc::clone(&x11))),
+        input: Arc::new(linux::input::X11Input::new(x11)),
         ocr: build_ocr(),
     }
 }
 
-#[cfg(all(windows, feature = "ocr-windows", not(feature = "ocr-none")))]
+#[cfg(not(feature = "ocr-none"))]
 fn build_ocr() -> Arc<dyn Ocr> {
-    Arc::new(windows::ocr::WindowsOcr::new())
+    Arc::new(linux::ocr::TesseractOcr::new())
 }
 
-#[cfg(all(windows, any(feature = "ocr-none", not(feature = "ocr-windows"))))]
+#[cfg(feature = "ocr-none")]
 fn build_ocr() -> Arc<dyn Ocr> {
     Arc::new(mock::NoOcr)
-}
-
-#[cfg(not(windows))]
-pub fn build() -> Platform {
-    mock::platform()
 }

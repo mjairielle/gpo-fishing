@@ -135,12 +135,6 @@ pub enum OverlayTarget {
     Bait2,
 }
 
-impl OverlayTarget {
-    pub fn is_region(self) -> bool {
-        matches!(self, OverlayTarget::BarRegion | OverlayTarget::DropRegion)
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct OverlaySession {
     pub target: OverlayTarget,
@@ -300,7 +294,7 @@ pub async fn ocr_test(st: State<'_, AppState>) -> Result<OcrTest, String> {
     let platform = st.platform.clone();
     blocking(move || {
         if !platform.ocr.available() {
-            return Err("Windows OCR is not available on this system".into());
+            return Err("Tesseract OCR is not installed (run: sudo apt install tesseract-ocr)".into());
         }
         let frame = platform.capture.grab(region.to_px(&roblox)).map_err(|e| e.to_string())?;
         let text = platform.ocr.read(&frame).map_err(|e| e.to_string())?;
@@ -398,7 +392,11 @@ pub fn app_quit(app: AppHandle, st: State<'_, AppState>) {
 #[tauri::command]
 pub fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    if url.starts_with('/') {
+        app.opener().open_path(url, None::<&str>).map_err(|e| e.to_string())
+    } else {
+        app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    }
 }
 
 #[tauri::command]

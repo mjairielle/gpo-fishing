@@ -103,68 +103,14 @@ fn hide(w: Option<WebviewWindow>) {
     }
 }
 
-#[cfg(windows)]
 fn set_noactivate(w: &WebviewWindow) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE,
-    };
-    if let Ok(h) = w.hwnd() {
-        unsafe {
-            let hwnd = HWND(h.0 as *mut _);
-            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
-        }
-    }
+    let _ = w.set_focusable(false);
 }
 
-#[cfg(not(windows))]
-fn set_noactivate(_w: &WebviewWindow) {}
-
-#[cfg(windows)]
-fn show_noactivate(w: &WebviewWindow) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
-    };
-    match w.hwnd() {
-        Ok(h) => unsafe {
-            let _ = SetWindowPos(
-                HWND(h.0 as *mut _),
-                Some(HWND_TOPMOST),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
-        },
-        Err(_) => {
-            let _ = w.show();
-        }
-    }
-}
-
-#[cfg(not(windows))]
 fn show_noactivate(w: &WebviewWindow) {
     let _ = w.show();
 }
 
-#[cfg(windows)]
-fn hide_window(w: &WebviewWindow) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
-    match w.hwnd() {
-        Ok(h) => unsafe {
-            let _ = ShowWindow(HWND(h.0 as *mut _), SW_HIDE);
-        },
-        Err(_) => {
-            let _ = w.hide();
-        }
-    }
-}
-
-#[cfg(not(windows))]
 fn hide_window(w: &WebviewWindow) {
     let _ = w.hide();
 }
@@ -332,6 +278,7 @@ pub fn show_overlay(app: &AppHandle, roblox: PxRect, interactive: bool) -> Resul
         st.resume_after_overlay.store(true, std::sync::atomic::Ordering::SeqCst);
     }
     fit_overlay(&o, roblox);
+    let _ = o.set_focusable(interactive);
     o.set_ignore_cursor_events(!interactive).map_err(|e| e.to_string())?;
     o.show().map_err(|e| e.to_string())?;
     let _ = o.set_always_on_top(true);
@@ -347,6 +294,7 @@ pub fn hide_overlay(app: &AppHandle) {
     if let Some(o) = overlay(app) {
         let _ = o.emit("overlay:close", ());
         let _ = o.set_ignore_cursor_events(true);
+        let _ = o.set_focusable(false);
         let _ = o.hide();
     }
     if st.resume_after_overlay.swap(false, std::sync::atomic::Ordering::SeqCst) {

@@ -1,3 +1,6 @@
+#[cfg(not(target_os = "linux"))]
+compile_error!("gpo-autofish only supports Linux");
+
 pub mod app;
 pub mod bot;
 pub mod commands;

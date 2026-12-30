@@ -18,34 +18,41 @@ fn rel_to_px(ctx: &Ctx, p: RelPoint) -> Option<PxPoint> {
     ctx.roblox_rect().map(|r| p.to_px(&r))
 }
 
-pub fn click(ctx: &Ctx, p: PxPoint) -> bool {
+fn click_button(ctx: &Ctx, p: PxPoint, btn: MouseButton) -> bool {
     let input = &ctx.platform.input;
     input.move_to(p);
     if !ctx.sleep_ms(40) {
         return false;
     }
-    input.button(MouseButton::Left, true);
+    for _ in 0..4 {
+        let c = input.cursor();
+        if (c.x - p.x).abs() <= 4 && (c.y - p.y).abs() <= 4 {
+            break;
+        }
+        input.move_to(p);
+        if !ctx.sleep_ms(50) {
+            return false;
+        }
+    }
+    input.button(btn, true);
     if !ctx.sleep_ms(40) {
-        input.button(MouseButton::Left, false);
+        input.button(btn, false);
         return false;
     }
-    input.button(MouseButton::Left, false);
+    input.button(btn, false);
     true
 }
 
+pub fn click(ctx: &Ctx, p: PxPoint) -> bool {
+    click_button(ctx, p, MouseButton::Left)
+}
+
 pub fn right_click(ctx: &Ctx, p: PxPoint) -> bool {
-    let input = &ctx.platform.input;
-    input.move_to(p);
-    if !ctx.sleep_ms(40) {
-        return false;
-    }
-    input.button(MouseButton::Right, true);
-    if !ctx.sleep_ms(40) {
-        input.button(MouseButton::Right, false);
-        return false;
-    }
-    input.button(MouseButton::Right, false);
-    true
+    click_button(ctx, p, MouseButton::Right)
+}
+
+pub fn middle_click(ctx: &Ctx, p: PxPoint) -> bool {
+    click_button(ctx, p, MouseButton::Middle)
 }
 
 pub fn key_tap(ctx: &Ctx, k: Key) -> bool {
@@ -129,6 +136,13 @@ pub fn initial_setup(ctx: &Ctx) -> bool {
         return false;
     }
     if s.features.auto_bait {
+        if !s.features.auto_purchase {
+            if let Some(fp) = fishing_point(ctx) {
+                if !middle_click(ctx, fp) || !ctx.sleep_ms(150) {
+                    return false;
+                }
+            }
+        }
         if !key_tap(ctx, Key::Char(s.keys.rod)) || !ctx.sleep_ms(500) {
             return false;
         }
@@ -171,6 +185,11 @@ pub fn purchase(ctx: &Ctx) -> bool {
     let delay = p.click_delay_ms;
 
     ctx.ensure_roblox_focus();
+    if let Some(fp) = fishing_point(ctx) {
+        if !middle_click(ctx, fp) || !ctx.sleep_ms(150) {
+            return false;
+        }
+    }
     if !key_hold(ctx, Key::Char(s.keys.shop), Duration::from_millis(p.hold_shop_key_ms as u64)) {
         return false;
     }

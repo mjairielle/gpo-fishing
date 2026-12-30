@@ -29,6 +29,7 @@ pub fn run(ctx: &Ctx, skip_setup: bool) {
     if !ensure_front(ctx) {
         return;
     }
+    let mut first_cast = !skip_setup;
     if !skip_setup && !actions::initial_setup(ctx) {
         return;
     }
@@ -41,9 +42,11 @@ pub fn run(ctx: &Ctx, skip_setup: bool) {
         if !ensure_front(ctx) {
             return;
         }
-        if ctx.settings.read().features.auto_bait && !actions::select_bait(ctx) {
+        ctx.set_state(BotState::Casting, None);
+        if !first_cast && ctx.settings.read().features.auto_bait && !actions::select_bait(ctx) {
             return;
         }
+        first_cast = false;
         if !actions::cast(ctx) {
             return;
         }
@@ -81,12 +84,10 @@ pub fn run(ctx: &Ctx, skip_setup: bool) {
             Outcome::Timeout => {
                 ctx.session.lock().record(false);
                 ctx.emit_stats();
-                ctx.log_debug("No bite; recasting");
             }
             Outcome::Lost => {
                 ctx.session.lock().record(false);
                 ctx.emit_stats();
-                ctx.log_debug("Bar lost during tracking; recasting");
             }
         }
         let wait = ctx.settings.read().fishing.wait_after_catch_s;
@@ -209,6 +210,8 @@ fn fish_cycle(ctx: &Ctx, tracker: &mut Tracker, last_hash: &mut u64, spawn_check
 
         if tracking_since.is_none() {
             if started.elapsed().as_secs_f32() > scan_timeout {
+                let waited = started.elapsed().as_secs_f32();
+                ctx.log_info(&format!("No bite after {waited:.1}s; recasting"));
                 finish_trace(trace.take(), "timeout", ctx);
                 return Outcome::Timeout;
             }
@@ -218,6 +221,8 @@ fn fish_cycle(ctx: &Ctx, tracker: &mut Tracker, last_hash: &mut u64, spawn_check
             }
         } else if let Some(t) = tracking_since {
             if t.elapsed().as_secs_f32() > track_timeout {
+                let tracked = t.elapsed().as_secs_f32();
+                ctx.log_info(&format!("Bar lost after {tracked:.1}s; recasting"));
                 finish_trace(trace.take(), "track_timeout", ctx);
                 return Outcome::Lost;
             }
@@ -311,7 +316,11 @@ fn fish_cycle(ctx: &Ctx, tracker: &mut Tracker, last_hash: &mut u64, spawn_check
                         misses += 1;
                         if misses >= lost_frames {
                             ctx.emit(BotEvent::Reading(None));
-                            let long_enough = t.elapsed().as_secs_f32() >= min_track;
+                            let elapsed = t.elapsed().as_secs_f32();
+                            let long_enough = elapsed >= min_track;
+                            if !long_enough {
+                                ctx.log_info(&format!("Bar lost after {elapsed:.1}s; recasting"));
+                            }
                             finish_trace(trace.take(), if long_enough { "ended" } else { "lost" }, ctx);
                             return if long_enough { Outcome::Ended } else { Outcome::Lost };
                         }
@@ -439,19 +448,15 @@ fn post_catch(ctx: &Ctx, first_text: &str) -> bool {
         }
     }
 
-    let (fish, since_wh, since_buy) = {
+    let (since_wh, since_buy) = {
         let sess = ctx.session.lock();
-        (sess.fish, sess.since_progress_webhook, sess.since_purchase)
+        (sess.since_progress_webhook, sess.since_purchase)
     };
     if s.webhook.progress && since_wh >= s.webhook.progress_every_n.max(1) {
         ctx.session.lock().since_progress_webhook = 0;
         ctx.webhook.progress(ctx.session.lock().stats());
-        let _ = fish;
     }
-    if s.features.auto_purchase && since_buy >= s.purchase.every_n_catches.max(1) && !actions::purchase(ctx) {
-        return false;
-    }
-    true
+    !(s.features.auto_purchase && since_buy >= s.purchase.every_n_catches.max(1) && !actions::purchase(ctx))
 }
 
 #[cfg(test)]

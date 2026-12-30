@@ -91,11 +91,8 @@ impl Session {
     }
 
     pub fn adaptive_timeout(&self, base: f32) -> f32 {
-        let r = self.success_rate();
-        if r > 0.7 {
+        if self.success_rate() > 0.7 {
             base * 1.3
-        } else if r < 0.4 {
-            base * 0.7
         } else {
             base
         }
@@ -154,6 +151,6 @@ mod tests {
         for _ in 0..10 {
             s.record(false);
         }
-        assert!((s.adaptive_timeout(10.0) - 7.0).abs() < 0.01);
+        assert!((s.adaptive_timeout(10.0) - 10.0).abs() < 0.01);
     }
 }

@@ -67,7 +67,12 @@ impl Bot {
     }
 
     pub fn start(self: &Arc<Self>) {
-        if self.is_running() {
+        if self
+            .ctx
+            .running
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
             return;
         }
         let resume = self.paused.swap(false, Ordering::SeqCst);
@@ -129,6 +134,9 @@ impl Bot {
     }
 
     fn spawn_loop(&self, skip_setup: bool) {
+        if let Some(old) = self.thread.lock().take() {
+            join_unless_self(old);
+        }
         self.ctx.running.store(true, Ordering::SeqCst);
         self.ctx.touch();
         let ctx = Arc::clone(&self.ctx);

@@ -27,7 +27,6 @@ export function RegionField({ target, value }: { target: OverlayTarget; value: R
 
   useEffect(() => {
     refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value.x, value.y, value.w, value.h, roblox?.client.w, roblox?.client.h]);
 
   const autoDetect = async () => {

@@ -222,7 +222,7 @@ mod tests {
                 physics,
                 fish_half: 0.125,
                 smooth: false,
-                queue: std::iter::repeat(false).take(latency_frames).collect(),
+                queue: std::iter::repeat_n(false, latency_frames).collect(),
             }
         }
 

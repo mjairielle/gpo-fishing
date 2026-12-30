@@ -99,7 +99,7 @@ export default function Setup() {
       <Section title="Devil fruits">
         <Row
           title={<Step done={ocrAvailable} label="Text recognition" />}
-          sub={ocrAvailable ? "Windows OCR ready" : "Windows OCR language pack missing. Install English in Settings › Language."}
+          sub={ocrAvailable ? "Tesseract OCR ready" : "tesseract-ocr not installed. Run: sudo apt install tesseract-ocr"}
           right={<Pill tone={ocrAvailable ? "ok" : "bad"}>{ocrAvailable ? "ready" : "unavailable"}</Pill>}
         />
         <Row

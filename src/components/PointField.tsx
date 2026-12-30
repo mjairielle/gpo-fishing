@@ -23,7 +23,6 @@ export function PointField({
     try {
       await api.overlayOpen(target);
     } catch {
-      /* roblox missing; the Roblox row shows the status */
     }
   };
   return (
