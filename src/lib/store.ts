@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, on } from "./ipc";
-import type { BotState, LogLine, Reading, Settings, Stats, WindowInfo } from "./types";
+import type { AndroidPermissions, BotState, LogLine, PlatformKind, Reading, Settings, Stats, WindowInfo } from "./types";
 
 type Store = {
   ready: boolean;
@@ -13,6 +13,8 @@ type Store = {
   ocrAvailable: boolean;
   settings: Settings | null;
   version: string;
+  platform: PlatformKind;
+  androidPerms: AndroidPermissions | null;
   log: LogLine[];
   reading: Reading | null;
   saving: boolean;
@@ -53,6 +55,8 @@ export const useStore = create<Store>((set, get) => ({
   ocrAvailable: false,
   settings: null,
   version: "",
+  platform: "linux",
+  androidPerms: null,
   log: [],
   reading: null,
   saving: false,
@@ -75,6 +79,7 @@ export const useStore = create<Store>((set, get) => ({
       });
       on("roblox:changed", (p) => set({ roblox: p }));
       on("settings:changed", (p) => set({ settings: p }));
+      on("android:perms", (p) => set({ androidPerms: p }));
       on("bot:fruit_drop", (p) =>
         set({ lastEvent: { kind: "fruit", text: p.is_legendary ? "Legendary devil fruit!" : "Devil fruit dropped!", ts: Date.now() } }),
       );
@@ -105,6 +110,8 @@ export const useStore = create<Store>((set, get) => ({
       ocrAvailable: snap.ocr_available,
       settings: snap.settings,
       version: snap.version,
+      platform: snap.platform,
+      androidPerms: snap.android_perms,
     });
   },
 

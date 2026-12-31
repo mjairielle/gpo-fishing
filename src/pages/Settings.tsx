@@ -10,6 +10,7 @@ export default function SettingsPage() {
   const update = useStore((st) => st.update);
   const setSettings = useStore((st) => st.setSettings);
   const version = useStore((st) => st.version);
+  const mobile = useStore((st) => st.platform) === "android";
   const [open, setOpen] = useState<string | null>(null);
   const [presets, setPresets] = useState<string[]>([]);
   const [presetName, setPresetName] = useState("");
@@ -167,12 +168,14 @@ export default function SettingsPage() {
         </Row>
       </Section>
 
-      <Section title="Hotkeys">
-        <HotkeyRow label="Start / pause" value={s.hotkeys.toggle} onChange={(v) => update((x) => void (x.hotkeys.toggle = v))} />
-        <HotkeyRow label="Edit areas" value={s.hotkeys.overlay} onChange={(v) => update((x) => void (x.hotkeys.overlay = v))} />
-        <HotkeyRow label="Hide HUD" value={s.hotkeys.hide_hud} onChange={(v) => update((x) => void (x.hotkeys.hide_hud = v))} />
-        <HotkeyRow label="Quit" value={s.hotkeys.quit} onChange={(v) => update((x) => void (x.hotkeys.quit = v))} />
-      </Section>
+      {!mobile && (
+        <Section title="Hotkeys">
+          <HotkeyRow label="Start / pause" value={s.hotkeys.toggle} onChange={(v) => update((x) => void (x.hotkeys.toggle = v))} />
+          <HotkeyRow label="Edit areas" value={s.hotkeys.overlay} onChange={(v) => update((x) => void (x.hotkeys.overlay = v))} />
+          <HotkeyRow label="Hide HUD" value={s.hotkeys.hide_hud} onChange={(v) => update((x) => void (x.hotkeys.hide_hud = v))} />
+          <HotkeyRow label="Quit" value={s.hotkeys.quit} onChange={(v) => update((x) => void (x.hotkeys.quit = v))} />
+        </Section>
+      )}
 
       <Section title="Presets">
         <Row title="Save current" sub="Snapshot every setting under a name.">
@@ -205,15 +208,17 @@ export default function SettingsPage() {
             }
           />
         ))}
-        <Row
-          title="Import v3 settings"
-          sub="Converts an old default_settings.json. Roblox must be open at the same size it was."
-          right={
-            <Button size="sm" onClick={importLegacy} icon={<FolderOpen size={13} />}>
-              Choose file
-            </Button>
-          }
-        />
+        {!mobile && (
+          <Row
+            title="Import v3 settings"
+            sub="Converts an old default_settings.json. Roblox must be open at the same size it was."
+            right={
+              <Button size="sm" onClick={importLegacy} icon={<FolderOpen size={13} />}>
+                Choose file
+              </Button>
+            }
+          />
+        )}
         <Row
           title="Reset everything"
           right={
@@ -225,27 +230,33 @@ export default function SettingsPage() {
       </Section>
 
       <Section title="App">
-        <Row
-          title="Updates"
-          sub={`Version ${version}`}
-          right={
-            <>
-              <Toggle value={s.auto_update} onChange={(v) => update((x) => void (x.auto_update = v))} />
-              <Button size="sm" onClick={checkUpdate} icon={<Download size={13} />}>
-                Check
-              </Button>
-            </>
-          }
-        >
-          {updateMsg && <Pill tone="mute">{updateMsg}</Pill>}
-        </Row>
-        <Row
-          title="Data folder"
-          sub={<span className="font-mono text-[11px] select-text">{dataDir}</span>}
-          right={
-            <Button size="sm" kind="ghost" onClick={() => api.openUrl(dataDir)} icon={<FolderOpen size={13} />} />
-          }
-        />
+        {!mobile && (
+          <Row
+            title="Updates"
+            sub={`Version ${version}`}
+            right={
+              <>
+                <Toggle value={s.auto_update} onChange={(v) => update((x) => void (x.auto_update = v))} />
+                <Button size="sm" onClick={checkUpdate} icon={<Download size={13} />}>
+                  Check
+                </Button>
+              </>
+            }
+          >
+            {updateMsg && <Pill tone="mute">{updateMsg}</Pill>}
+          </Row>
+        )}
+        {mobile ? (
+          <Row title="Version" sub={version} />
+        ) : (
+          <Row
+            title="Data folder"
+            sub={<span className="font-mono text-[11px] select-text">{dataDir}</span>}
+            right={
+              <Button size="sm" kind="ghost" onClick={() => api.openUrl(dataDir)} icon={<FolderOpen size={13} />} />
+            }
+          />
+        )}
         <Row
           title="Discord community"
           right={

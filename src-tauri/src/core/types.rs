@@ -202,3 +202,85 @@ pub enum Key {
     Escape,
     Control,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct AndroidPermissions {
+    pub overlay: bool,
+    pub accessibility: bool,
+    pub capture: bool,
+    pub hud_visible: bool,
+}
+
+#[cfg(any(test, target_os = "android"))]
+pub fn crop_rgba_strided(
+    src: &[u8],
+    src_w: usize,
+    src_h: usize,
+    row_stride: usize,
+    pixel_stride: usize,
+    rect: PxRect,
+) -> Option<Vec<u8>> {
+    if rect.is_empty() || src_w == 0 || src_h == 0 || pixel_stride < 3 {
+        return None;
+    }
+    let dst_w = rect.w as usize;
+    let dst_h = rect.h as usize;
+    let mut out = vec![0u8; dst_w * dst_h * 4];
+    let x0 = rect.x.max(0) as usize;
+    let y0 = rect.y.max(0) as usize;
+    let x1 = rect.right().clamp(0, src_w as i32) as usize;
+    let y1 = rect.bottom().clamp(0, src_h as i32) as usize;
+    if x1 <= x0 || y1 <= y0 {
+        return Some(out);
+    }
+    let ox = (x0 as i32 - rect.x) as usize;
+    let oy = (y0 as i32 - rect.y) as usize;
+    for y in y0..y1 {
+        let row_base = y.checked_mul(row_stride)?;
+        let dst_row = (oy + (y - y0)) * dst_w * 4;
+        for x in x0..x1 {
+            let s = row_base.checked_add(x.checked_mul(pixel_stride)?)?;
+            if s + 3 > src.len() {
+                return None;
+            }
+            let d = dst_row + (ox + (x - x0)) * 4;
+            out[d] = src[s];
+            out[d + 1] = src[s + 1];
+            out[d + 2] = src[s + 2];
+            out[d + 3] = 255;
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{crop_rgba_strided, PxRect};
+
+    #[test]
+    fn crop_rgba_handles_row_stride_and_clamping() {
+        let src_w = 2;
+        let src_h = 2;
+        let row_stride = 12;
+        let mut src = vec![99u8; row_stride * src_h];
+        src[0..4].copy_from_slice(&[10, 20, 30, 0]);
+        src[4..8].copy_from_slice(&[40, 50, 60, 0]);
+        src[12..16].copy_from_slice(&[70, 80, 90, 0]);
+        src[16..20].copy_from_slice(&[100, 110, 120, 0]);
+
+        let rect = PxRect { x: -1, y: 1, w: 3, h: 2 };
+        let out = crop_rgba_strided(&src, src_w, src_h, row_stride, 4, rect).expect("cropped");
+        assert_eq!(out.len(), 3 * 2 * 4);
+        assert_eq!(&out[0..4], &[0, 0, 0, 0]);
+        assert_eq!(&out[4..8], &[70, 80, 90, 255]);
+        assert_eq!(&out[8..12], &[100, 110, 120, 255]);
+        assert_eq!(&out[12..24], &[0u8; 12]);
+    }
+
+    #[test]
+    fn crop_rgba_rejects_empty_and_short_buffers() {
+        assert!(crop_rgba_strided(&[], 0, 0, 0, 4, PxRect { x: 0, y: 0, w: 2, h: 2 }).is_none());
+        assert!(crop_rgba_strided(&[0u8; 4], 2, 1, 8, 4, PxRect { x: 0, y: 0, w: 2, h: 1 }).is_none());
+        assert!(crop_rgba_strided(&[0u8; 16], 2, 2, 8, 4, PxRect { x: 0, y: 0, w: 0, h: 2 }).is_none());
+    }
+}

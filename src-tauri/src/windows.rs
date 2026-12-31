@@ -1,7 +1,9 @@
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+#[cfg(desktop)]
+mod desktop {
+    use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
-use crate::app::AppState;
-use crate::core::types::{PxPoint, PxRect, RelPoint, WindowInfo};
+    use crate::app::AppState;
+    use crate::core::types::{PxPoint, PxRect, RelPoint, WindowInfo};
 
 const HUD_W: f64 = 320.0;
 const HUD_H: f64 = 56.0;
@@ -305,3 +307,79 @@ pub fn hide_overlay(app: &AppHandle) {
 pub fn overlay_visible(app: &AppHandle) -> bool {
     overlay(app).map(|o| o.is_visible().unwrap_or(false)).unwrap_or(false)
 }
+}
+
+#[cfg(desktop)]
+pub use desktop::*;
+
+#[cfg(target_os = "android")]
+mod android_win {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri::{AppHandle, Manager};
+
+    use crate::app::AppState;
+    use crate::core::platform::android;
+    use crate::core::types::WindowInfo;
+
+    static OVERLAY_OPEN: AtomicBool = AtomicBool::new(false);
+
+    pub fn init(app: &AppHandle) {
+        let visible = app.state::<AppState>().settings.read().ui.hud_visible;
+        android::set_hud_visible(visible);
+    }
+
+    pub fn on_roblox_changed(_app: &AppHandle, _info: Option<WindowInfo>) {}
+
+    pub fn reposition(app: &AppHandle) {
+        init(app);
+    }
+
+    pub fn save_panel_placement(_app: &AppHandle) {}
+
+    pub fn set_hud_visible(_app: &AppHandle, visible: bool) {
+        android::set_hud_visible(visible);
+    }
+
+    pub fn panel_visible(_app: &AppHandle) -> bool {
+        true
+    }
+
+    pub fn hide_panel(_app: &AppHandle) {}
+
+    pub fn toggle_panel(_app: &AppHandle) {}
+
+    pub fn show_panel(_app: &AppHandle) {}
+
+    pub fn show_guide(_app: &AppHandle) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn hide_guide(_app: &AppHandle) {}
+
+    pub fn pause_for_overlay(app: &AppHandle) {
+        let st = app.state::<AppState>();
+        if st.bot.is_running() {
+            st.bot.pause();
+            st.resume_after_overlay.store(true, Ordering::SeqCst);
+        }
+        OVERLAY_OPEN.store(true, Ordering::SeqCst);
+    }
+
+    pub fn hide_overlay(app: &AppHandle) {
+        let st = app.state::<AppState>();
+        *st.overlay_session.lock() = None;
+        OVERLAY_OPEN.store(false, Ordering::SeqCst);
+        android::close_picker();
+        if st.resume_after_overlay.swap(false, Ordering::SeqCst) {
+            let bot = std::sync::Arc::clone(&st.bot);
+            std::thread::spawn(move || bot.start());
+        }
+    }
+
+    pub fn overlay_visible(_app: &AppHandle) -> bool {
+        OVERLAY_OPEN.load(Ordering::SeqCst)
+    }
+}
+
+#[cfg(target_os = "android")]
+pub use android_win::*;

@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "app:dev": "tauri dev",
-    "app:build": "tauri build"
+    "app:build": "tauri build",
+    "android:init": "tauri android init",
+    "android:build": "tauri android build --apk --target aarch64"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",

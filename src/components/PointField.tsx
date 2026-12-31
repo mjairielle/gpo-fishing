@@ -19,6 +19,9 @@ export function PointField({
   onCleared?: () => void;
 }) {
   const roblox = useStore((s) => s.roblox);
+  const platform = useStore((s) => s.platform);
+  const androidPerms = useStore((s) => s.androidPerms);
+  const canPick = platform === "android" ? !!androidPerms?.overlay : !!roblox;
   const pick = async () => {
     try {
       await api.overlayOpen(target);
@@ -27,11 +30,11 @@ export function PointField({
   };
   return (
     <div className="inline-flex items-stretch rounded-lg border border-line-strong bg-white/[0.04] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-      <button type="button" onClick={pick} disabled={!roblox} title="Pick on screen" className={cx(CELL, "font-mono tabular-nums", value ? "text-fg-dim hover:text-fg" : "text-fg-mute")}>
+      <button type="button" onClick={pick} disabled={!canPick} title="Pick on screen" className={cx(CELL, "font-mono tabular-nums", value ? "text-fg-dim hover:text-fg" : "text-fg-mute")}>
         <Crosshair size={12} className={value ? "text-accent" : undefined} />
         {value ? `${(value.x * 100).toFixed(1)}%, ${(value.y * 100).toFixed(1)}%` : "not set"}
       </button>
-      <button type="button" onClick={pick} disabled={!roblox} className={cx(CELL, "border-l border-line-strong font-medium")}>
+      <button type="button" onClick={pick} disabled={!canPick} className={cx(CELL, "border-l border-line-strong font-medium")}>
         {value ? "Re-pick" : "Pick"}
       </button>
       {clearable && value && (

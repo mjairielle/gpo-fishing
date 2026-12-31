@@ -3,7 +3,10 @@ use std::sync::Arc;
 use crate::core::types::{Frame, Key, MouseButton, PxPoint, PxRect, WindowInfo};
 
 pub mod mock;
+#[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "android")]
+pub mod android;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlatformError {
@@ -51,6 +54,7 @@ pub struct Platform {
     pub ocr: Arc<dyn Ocr>,
 }
 
+#[cfg(target_os = "linux")]
 pub fn build() -> Platform {
     let x11 = Arc::new(linux::X11::new());
     Platform {
@@ -61,12 +65,22 @@ pub fn build() -> Platform {
     }
 }
 
-#[cfg(not(feature = "ocr-none"))]
+#[cfg(target_os = "android")]
+pub fn build() -> Platform {
+    Platform {
+        window: Arc::new(android::window::AndroidWindow),
+        capture: Arc::new(android::capture::AndroidCapture),
+        input: Arc::new(android::input::AndroidInput::default()),
+        ocr: Arc::new(mock::NoOcr),
+    }
+}
+
+#[cfg(all(target_os = "linux", not(feature = "ocr-none")))]
 fn build_ocr() -> Arc<dyn Ocr> {
     Arc::new(linux::ocr::TesseractOcr::new())
 }
 
-#[cfg(feature = "ocr-none")]
+#[cfg(all(target_os = "linux", feature = "ocr-none"))]
 fn build_ocr() -> Arc<dyn Ocr> {
     Arc::new(mock::NoOcr)
 }

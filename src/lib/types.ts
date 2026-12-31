@@ -133,6 +133,15 @@ export type Settings = {
   auto_update: boolean;
 };
 
+export type PlatformKind = "linux" | "android";
+
+export type AndroidPermissions = {
+  overlay: boolean;
+  accessibility: boolean;
+  capture: boolean;
+  hud_visible: boolean;
+};
+
 export type Snapshot = {
   state: BotState;
   paused: boolean;
@@ -141,6 +150,8 @@ export type Snapshot = {
   ocr_available: boolean;
   settings: Settings;
   version: string;
+  platform: PlatformKind;
+  android_perms: AndroidPermissions | null;
 };
 
 export type OverlayTarget =

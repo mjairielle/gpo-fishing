@@ -9,6 +9,7 @@ export default function Features() {
   const s = useStore((st) => st.settings);
   const update = useStore((st) => st.update);
   const ocrAvailable = useStore((st) => st.ocrAvailable);
+  const mobile = useStore((st) => st.platform) === "android";
   const [open, setOpen] = useState<string | null>(null);
   const [whTest, setWhTest] = useState<"idle" | "ok" | string>("idle");
   if (!s) return null;
@@ -29,23 +30,25 @@ export default function Features() {
   return (
     <div className="pb-4 pt-2">
       <Section title="Fishing">
-        <Row
-          title="Auto zoom"
-          sub="Resets the camera to a known zoom before fishing so the bar lands in the same place."
-          right={<Toggle value={s.features.auto_zoom} onChange={(v) => { update((x) => void (x.features.auto_zoom = v)); if (v) setOpen("zoom"); }} />}
-          open={open === "zoom"}
-          onToggle={() => toggle("zoom")}
-        >
-          <Field label="Zoom out steps">
-            <Stepper value={s.zoom.out_steps} min={1} max={30} onChange={(v) => update((x) => void (x.zoom.out_steps = v))} />
-          </Field>
-          <Field label="Zoom in steps">
-            <Stepper value={s.zoom.in_steps} min={0} max={30} onChange={(v) => update((x) => void (x.zoom.in_steps = v))} />
-          </Field>
-          <Field label="Step delay">
-            <Slider value={s.zoom.step_delay_ms} min={20} max={400} step={10} format={(v) => `${v} ms`} onChange={(v) => update((x) => void (x.zoom.step_delay_ms = v))} />
-          </Field>
-        </Row>
+        {!mobile && (
+          <Row
+            title="Auto zoom"
+            sub="Resets the camera to a known zoom before fishing so the bar lands in the same place."
+            right={<Toggle value={s.features.auto_zoom} onChange={(v) => { update((x) => void (x.features.auto_zoom = v)); if (v) setOpen("zoom"); }} />}
+            open={open === "zoom"}
+            onToggle={() => toggle("zoom")}
+          >
+            <Field label="Zoom out steps">
+              <Stepper value={s.zoom.out_steps} min={1} max={30} onChange={(v) => update((x) => void (x.zoom.out_steps = v))} />
+            </Field>
+            <Field label="Zoom in steps">
+              <Stepper value={s.zoom.in_steps} min={0} max={30} onChange={(v) => update((x) => void (x.zoom.in_steps = v))} />
+            </Field>
+            <Field label="Step delay">
+              <Slider value={s.zoom.step_delay_ms} min={20} max={400} step={10} format={(v) => `${v} ms`} onChange={(v) => update((x) => void (x.zoom.step_delay_ms = v))} />
+            </Field>
+          </Row>
+        )}
         <Row
           title="Auto bait"
           sub="Re-selects your bait before every cast so the rod never fishes empty."
@@ -59,92 +62,96 @@ export default function Features() {
           onToggle={() => toggle("bait")}
         >
           <Steps>
-            <Step n={1} title={<>Press <Kbd>{s.keys.rod.toUpperCase()}</Kbd> to open the rod menu</>} sub="The rod key is set in Setup › Inventory keys." done />
-            <Step n={2} title="Click the bait" sub="Pick the top bait in the rod menu." done={baitReady}>
+            {!mobile && <Step n={1} title={<>Press <Kbd>{s.keys.rod.toUpperCase()}</Kbd> to open the rod menu</>} sub="The rod key is set in Setup › Inventory keys." done />}
+            <Step n={mobile ? 1 : 2} title="Tap the bait" sub="Pick the top bait in the rod menu." done={baitReady}>
               <PointField target="bait1" value={s.points.bait[0]} />
             </Step>
-            <Step n={3} title="Backup click" sub="Optional. If set, the bot clicks here, then the bait again." done={!!s.points.bait[1]} last>
+            <Step n={mobile ? 2 : 3} title="Backup tap" sub="Optional. If set, the bot taps here, then the bait again." done={!!s.points.bait[1]} last>
               <PointField target="bait2" value={s.points.bait[1]} clearable onCleared={() => update((x) => void (x.points.bait[1] = null))} />
             </Step>
           </Steps>
         </Row>
-        <Row
-          title="Auto buy bait"
-          sub="Stand next to the bait barrel on the dock. Runs once at start and again every N catches."
-          right={
-            <>
-              {s.features.auto_purchase && !shopReady && <Pill tone="warn">points needed</Pill>}
-              <Toggle value={s.features.auto_purchase} onChange={(v) => { update((x) => void (x.features.auto_purchase = v)); if (v) setOpen("buy"); }} />
-            </>
-          }
-          open={open === "buy"}
-          onToggle={() => toggle("buy")}
-        >
-          <Steps>
-            <Step n={1} title="Hold the shop key" sub="Held down next to the barrel until its shop dialog opens, like holding it yourself." done>
-              <KeyCapture single value={s.keys.shop} onChange={(v) => update((x) => void (x.keys.shop = v))} />
-              <Slider value={s.purchase.hold_shop_key_ms} min={500} max={5000} step={100} width={150} format={(v) => `${(v / 1000).toFixed(1)} s`} onChange={(v) => update((x) => void (x.purchase.hold_shop_key_ms = v))} />
-            </Step>
-            <Step n={2} title="Click the Confirm button" sub="Pick the button that confirms the purchase." done={!!s.points.purchase[0]}>
-              <PointField target="purchase1" value={s.points.purchase[0]} clearable onCleared={() => update((x) => void (x.points.purchase[0] = null))} />
-            </Step>
-            <Step n={3} title="Click the quantity box and type the amount" sub="Pick the number field in the shop." done={!!s.points.purchase[1]}>
-              <PointField target="purchase2" value={s.points.purchase[1]} clearable onCleared={() => update((x) => void (x.points.purchase[1] = null))} />
-              <Stepper value={s.purchase.amount} min={1} max={9999} step={10} suffix="bait" onChange={(v) => update((x) => void (x.purchase.amount = v))} />
-            </Step>
-            <Step n={4} title="Click the Cancel button" sub="Optional. Clicked after the second Confirm to close the dialog." done={!!s.points.purchase[2]}>
-              <PointField target="purchase3" value={s.points.purchase[2]} clearable onCleared={() => update((x) => void (x.points.purchase[2] = null))} />
-            </Step>
-            <Step n={5} title="Back to fishing" sub="Clicks the quantity box once more, then right-clicks the cast point." done last />
-          </Steps>
-          <div className="mt-4 pt-3 border-t border-line">
-            <Field label="Buy every">
-              <Stepper value={s.purchase.every_n_catches} min={1} max={500} suffix="fish" onChange={(v) => update((x) => void (x.purchase.every_n_catches = v))} />
-            </Field>
-            <Field label="Pause between clicks">
-              <Slider value={s.purchase.click_delay_ms} min={200} max={3000} step={50} format={(v) => `${v} ms`} onChange={(v) => update((x) => void (x.purchase.click_delay_ms = v))} />
-            </Field>
-          </div>
-        </Row>
+        {!mobile && (
+          <Row
+            title="Auto buy bait"
+            sub="Stand next to the bait barrel on the dock. Runs once at start and again every N catches."
+            right={
+              <>
+                {s.features.auto_purchase && !shopReady && <Pill tone="warn">points needed</Pill>}
+                <Toggle value={s.features.auto_purchase} onChange={(v) => { update((x) => void (x.features.auto_purchase = v)); if (v) setOpen("buy"); }} />
+              </>
+            }
+            open={open === "buy"}
+            onToggle={() => toggle("buy")}
+          >
+            <Steps>
+              <Step n={1} title="Hold the shop key" sub="Held down next to the barrel until its shop dialog opens, like holding it yourself." done>
+                <KeyCapture single value={s.keys.shop} onChange={(v) => update((x) => void (x.keys.shop = v))} />
+                <Slider value={s.purchase.hold_shop_key_ms} min={500} max={5000} step={100} width={150} format={(v) => `${(v / 1000).toFixed(1)} s`} onChange={(v) => update((x) => void (x.purchase.hold_shop_key_ms = v))} />
+              </Step>
+              <Step n={2} title="Click the Confirm button" sub="Pick the button that confirms the purchase." done={!!s.points.purchase[0]}>
+                <PointField target="purchase1" value={s.points.purchase[0]} clearable onCleared={() => update((x) => void (x.points.purchase[0] = null))} />
+              </Step>
+              <Step n={3} title="Click the quantity box and type the amount" sub="Pick the number field in the shop." done={!!s.points.purchase[1]}>
+                <PointField target="purchase2" value={s.points.purchase[1]} clearable onCleared={() => update((x) => void (x.points.purchase[1] = null))} />
+                <Stepper value={s.purchase.amount} min={1} max={9999} step={10} suffix="bait" onChange={(v) => update((x) => void (x.purchase.amount = v))} />
+              </Step>
+              <Step n={4} title="Click the Cancel button" sub="Optional. Clicked after the second Confirm to close the dialog." done={!!s.points.purchase[2]}>
+                <PointField target="purchase3" value={s.points.purchase[2]} clearable onCleared={() => update((x) => void (x.points.purchase[2] = null))} />
+              </Step>
+              <Step n={5} title="Back to fishing" sub="Clicks the quantity box once more, then right-clicks the cast point." done last />
+            </Steps>
+            <div className="mt-4 pt-3 border-t border-line">
+              <Field label="Buy every">
+                <Stepper value={s.purchase.every_n_catches} min={1} max={500} suffix="fish" onChange={(v) => update((x) => void (x.purchase.every_n_catches = v))} />
+              </Field>
+              <Field label="Pause between clicks">
+                <Slider value={s.purchase.click_delay_ms} min={200} max={3000} step={50} format={(v) => `${v} ms`} onChange={(v) => update((x) => void (x.purchase.click_delay_ms = v))} />
+              </Field>
+            </div>
+          </Row>
+        )}
       </Section>
 
-      <Section title="Devil fruits">
-        <Row
-          title="Store fruits"
-          sub="After a fruit drop, moves it to your fruit slots and re-equips the rod."
-          right={
-            <>
-              {s.features.fruit_storage && !fruitReady && <Pill tone="warn">point needed</Pill>}
-              <Toggle disabled={!ocrAvailable} value={s.features.fruit_storage} onChange={(v) => { update((x) => void (x.features.fruit_storage = v)); if (v) setOpen("store"); }} />
-            </>
-          }
-          open={open === "store"}
-          onToggle={() => toggle("store")}
-          disabled={!ocrAvailable}
-        >
-          <Steps>
-            <Step n={1} title="Fruit slot keys" sub="The two hotbar slots the fruit is moved through. Keep them empty." done>
-              <KeyCapture single value={s.keys.fruit_slot_1} onChange={(v) => update((x) => void (x.keys.fruit_slot_1 = v))} />
-              <KeyCapture single value={s.keys.fruit_slot_2} onChange={(v) => update((x) => void (x.keys.fruit_slot_2 = v))} />
-            </Step>
-            <Step n={2} title="Click the Store button" sub="Pick where the Store button appears after switching to a fruit slot." done={fruitReady}>
-              <PointField target="fruit1" value={s.points.fruit[0]} />
-            </Step>
-            <Step n={3} title="Backup click" sub="Optional. If set, the bot clicks here, then the Store button again." done={!!s.points.fruit[1]}>
-              <PointField target="fruit2" value={s.points.fruit[1]} clearable onCleared={() => update((x) => void (x.points.fruit[1] = null))} />
-            </Step>
-            <Step n={4} title={<>Press <Kbd>{s.keys.rod.toUpperCase()}</Kbd> to re-equip the rod</>} sub="The rod key is set in Setup." done last />
-          </Steps>
-          <div className="mt-4 pt-3 border-t border-line">
-            <Field label="Dialog wait">
-              <Slider value={s.fruit_storage.dialog_wait_ms} min={200} max={3000} step={50} format={(v) => `${v} ms`} onChange={(v) => update((x) => void (x.fruit_storage.dialog_wait_ms = v))} />
-            </Field>
-            <Field label="After drop">
-              <Slider value={s.fruit_storage.after_drop_ms} min={200} max={4000} step={50} format={(v) => `${v} ms`} onChange={(v) => update((x) => void (x.fruit_storage.after_drop_ms = v))} />
-            </Field>
-          </div>
-        </Row>
-      </Section>
+      {!mobile && (
+        <Section title="Devil fruits">
+          <Row
+            title="Store fruits"
+            sub="After a fruit drop, moves it to your fruit slots and re-equips the rod."
+            right={
+              <>
+                {s.features.fruit_storage && !fruitReady && <Pill tone="warn">point needed</Pill>}
+                <Toggle disabled={!ocrAvailable} value={s.features.fruit_storage} onChange={(v) => { update((x) => void (x.features.fruit_storage = v)); if (v) setOpen("store"); }} />
+              </>
+            }
+            open={open === "store"}
+            onToggle={() => toggle("store")}
+            disabled={!ocrAvailable}
+          >
+            <Steps>
+              <Step n={1} title="Fruit slot keys" sub="The two hotbar slots the fruit is moved through. Keep them empty." done>
+                <KeyCapture single value={s.keys.fruit_slot_1} onChange={(v) => update((x) => void (x.keys.fruit_slot_1 = v))} />
+                <KeyCapture single value={s.keys.fruit_slot_2} onChange={(v) => update((x) => void (x.keys.fruit_slot_2 = v))} />
+              </Step>
+              <Step n={2} title="Click the Store button" sub="Pick where the Store button appears after switching to a fruit slot." done={fruitReady}>
+                <PointField target="fruit1" value={s.points.fruit[0]} />
+              </Step>
+              <Step n={3} title="Backup click" sub="Optional. If set, the bot clicks here, then the Store button again." done={!!s.points.fruit[1]}>
+                <PointField target="fruit2" value={s.points.fruit[1]} clearable onCleared={() => update((x) => void (x.points.fruit[1] = null))} />
+              </Step>
+              <Step n={4} title={<>Press <Kbd>{s.keys.rod.toUpperCase()}</Kbd> to re-equip the rod</>} sub="The rod key is set in Setup." done last />
+            </Steps>
+            <div className="mt-4 pt-3 border-t border-line">
+              <Field label="Dialog wait">
+                <Slider value={s.fruit_storage.dialog_wait_ms} min={200} max={3000} step={50} format={(v) => `${v} ms`} onChange={(v) => update((x) => void (x.fruit_storage.dialog_wait_ms = v))} />
+              </Field>
+              <Field label="After drop">
+                <Slider value={s.fruit_storage.after_drop_ms} min={200} max={4000} step={50} format={(v) => `${v} ms`} onChange={(v) => update((x) => void (x.fruit_storage.after_drop_ms = v))} />
+              </Field>
+            </div>
+          </Row>
+        </Section>
+      )}
 
       <Section title="Discord">
         <Row

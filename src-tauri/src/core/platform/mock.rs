@@ -1,7 +1,7 @@
-#[cfg(any(test, feature = "ocr-none"))]
+#[cfg(any(test, feature = "ocr-none", target_os = "android"))]
 pub struct NoOcr;
 
-#[cfg(any(test, feature = "ocr-none"))]
+#[cfg(any(test, feature = "ocr-none", target_os = "android"))]
 impl super::Ocr for NoOcr {
     fn available(&self) -> bool {
         false

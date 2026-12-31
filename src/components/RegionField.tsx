@@ -7,6 +7,10 @@ import { Button, Pill, cx } from "./primitives";
 
 export function RegionField({ target, value }: { target: OverlayTarget; value: RelRect }) {
   const roblox = useStore((s) => s.roblox);
+  const platform = useStore((s) => s.platform);
+  const androidPerms = useStore((s) => s.androidPerms);
+  const mobile = platform === "android";
+  const canPick = mobile ? !!androidPerms?.overlay : !!roblox;
   const update = useStore((s) => s.update);
   const [preview, setPreview] = useState<RegionPreview | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -86,7 +90,7 @@ export function RegionField({ target, value }: { target: OverlayTarget; value: R
         )}
         {err && <div className="text-[11px] text-warn leading-snug">{err}</div>}
         <div className="flex gap-2 mt-auto flex-wrap">
-          <Button size="sm" disabled={!roblox} onClick={() => api.overlayOpen(target)} icon={<Crosshair size={13} />}>
+          <Button size="sm" disabled={!canPick} onClick={() => api.overlayOpen(target)} icon={<Crosshair size={13} />}>
             Draw
           </Button>
           {target === "bar_region" && (

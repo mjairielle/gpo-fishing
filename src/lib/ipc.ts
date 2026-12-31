@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AndroidPermissions,
   BotState,
   DropInfo, SpawnInfo,
   LogLine,
@@ -56,6 +57,13 @@ export const api = {
   quit: () => invoke<void>("app_quit"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   dataDir: () => invoke<string>("data_dir"),
+  androidPermissions: () => invoke<AndroidPermissions>("android_permissions"),
+  androidRequestOverlay: () => invoke<void>("android_request_overlay"),
+  androidOpenAccessibility: () => invoke<void>("android_open_accessibility"),
+  androidOpenAppInfo: () => invoke<void>("android_open_app_info"),
+  androidRequestCapture: () => invoke<void>("android_request_capture"),
+  androidLaunchRoblox: () => invoke<void>("android_launch_roblox"),
+  androidHudShow: (visible: boolean) => invoke<void>("android_hud_show", { visible }),
 };
 
 type Events = {
@@ -77,6 +85,7 @@ type Events = {
   "guide:open": null;
   "settings:changed": Settings;
   "panel:visible": boolean;
+  "android:perms": AndroidPermissions;
 };
 
 export function on<K extends keyof Events>(name: K, cb: (payload: Events[K]) => void): Promise<UnlistenFn> {

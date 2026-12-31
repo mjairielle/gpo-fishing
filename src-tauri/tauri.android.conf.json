@@ -1,0 +1,17 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "panel",
+        "title": "GPO Autofish",
+        "url": "index.html?view=panel",
+        "visible": true
+      }
+    ],
+    "trayIcon": null
+  },
+  "bundle": {
+    "active": true,
+    "targets": []
+  }
+}

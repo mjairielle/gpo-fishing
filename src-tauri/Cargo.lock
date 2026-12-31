@@ -1492,6 +1492,7 @@ dependencies = [
  "crossbeam-channel",
  "dirs",
  "image",
+ "jni 0.21.1",
  "parking_lot",
  "reqwest 0.12.28",
  "serde",

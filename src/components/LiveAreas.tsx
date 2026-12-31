@@ -10,6 +10,10 @@ export function LiveAreas() {
   const roblox = useStore((s) => s.roblox);
   const state = useStore((s) => s.state);
   const reading = useStore((s) => s.reading);
+  const platform = useStore((s) => s.platform);
+  const androidPerms = useStore((s) => s.androidPerms);
+  const mobile = platform === "android";
+  const canEdit = mobile ? !!androidPerms?.overlay : !!roblox;
   const [bar, setBar] = useState<RegionPreview | null>(null);
   const [drop, setDrop] = useState<RegionPreview | null>(null);
   const active = isActive(state);
@@ -72,18 +76,22 @@ export function LiveAreas() {
         <Tile label="Drop message" color="#22c55e" preview={drop} fallbackRatio={3} status={drop ? "watching" : "no capture"} tone={drop ? "accent" : "mute"} />
       </div>
       <div className="flex items-center gap-x-3 gap-y-1.5 flex-wrap text-[11px] text-fg-dim">
-        <Button size="sm" onClick={() => api.overlayOpenRegions()} disabled={!roblox} icon={<PencilRuler size={13} />}>
+        <Button size="sm" onClick={() => api.overlayOpenRegions()} disabled={!canEdit} icon={<PencilRuler size={13} />}>
           Edit areas
         </Button>
-        <span className="inline-flex items-center gap-1">
-          <Kbd>{hk?.overlay ?? "F2"}</Kbd> edit areas
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Kbd>{hk?.toggle ?? "F1"}</Kbd> start / pause
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Kbd>{hk?.hide_hud ?? "F4"}</Kbd> hide HUD
-        </span>
+        {!mobile && (
+          <>
+            <span className="inline-flex items-center gap-1">
+              <Kbd>{hk?.overlay ?? "F2"}</Kbd> edit areas
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Kbd>{hk?.toggle ?? "F1"}</Kbd> start / pause
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Kbd>{hk?.hide_hud ?? "F4"}</Kbd> hide HUD
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

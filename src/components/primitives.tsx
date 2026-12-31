@@ -217,7 +217,7 @@ export function Slider({
           onChange={(e) => setLocal(Number(e.target.value))}
           onPointerUp={() => onChange(local)}
           onKeyUp={() => onChange(local)}
-          className="absolute inset-0 w-full opacity-0 cursor-pointer"
+          className="absolute inset-0 w-full opacity-0 cursor-pointer touch-none"
         />
         <div
           className="absolute w-3.5 h-3.5 rounded-full bg-white shadow pointer-events-none -translate-x-1/2"

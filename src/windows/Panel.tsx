@@ -27,12 +27,19 @@ export default function Panel() {
   const error = useStore((s) => s.error);
   const roblox = useStore((s) => s.roblox);
   const version = useStore((s) => s.version);
+  const platform = useStore((s) => s.platform);
+  const mobile = platform === "android";
   const [tab, setTab] = useState<Tab>("dashboard");
   const [skipGate, setSkipGate] = useState(false);
   const [appear, setAppear] = useState(0);
   const visibleRef = useRef(true);
 
   useEffect(() => {
+    document.body.classList.toggle("mobile", mobile);
+  }, [mobile]);
+
+  useEffect(() => {
+    if (mobile) return;
     const un = on("ui:visibility", (v) => {
       if (v && !visibleRef.current) setAppear((n) => n + 1);
       visibleRef.current = v;
@@ -40,20 +47,22 @@ export default function Panel() {
     return () => {
       un.then((u) => u());
     };
-  }, []);
+  }, [mobile]);
 
   useEffect(() => {
-    init().finally(() => api.panelShow());
+    init().finally(() => {
+      if (useStore.getState().platform !== "android") api.panelShow();
+    });
   }, [init]);
 
   const [update, setUpdate] = useState<Update | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || mobile) return;
     check()
       .then((u) => u && setUpdate(u))
       .catch(() => undefined);
-  }, [ready]);
+  }, [ready, mobile]);
   const installUpdate = async () => {
     if (!update) return;
     setUpdating("Downloading…");
@@ -70,6 +79,7 @@ export default function Panel() {
   }, [roblox]);
 
   useEffect(() => {
+    if (mobile) return;
     let t: number | undefined;
     const schedule = () => {
       window.clearTimeout(t);
@@ -80,9 +90,52 @@ export default function Panel() {
     return () => {
       subs.forEach((p) => p.then((u) => u()));
     };
-  }, []);
+  }, [mobile]);
 
-  const gated = ready && !roblox && !skipGate;
+  const gated = ready && !mobile && !roblox && !skipGate;
+
+  if (mobile) {
+    return (
+      <div className="h-full w-full flex flex-col bg-bg text-fg">
+        <header className="pt-safe shrink-0 border-b border-line bg-bg-elev">
+          <div className="h-12 flex items-center gap-2.5 px-4">
+            <img src={logo} alt="" draggable={false} className="w-7 h-7 rounded-lg" />
+            <div className="font-semibold text-[15px]">{TABS.find((t) => t.id === tab)?.label}</div>
+            <div className="ml-auto flex items-center gap-2 text-[11px] text-fg-mute">
+              <Dot tone={roblox ? (roblox.is_foreground ? "ok" : "accent") : "mute"} />
+              <span className="font-mono">{version}</span>
+            </div>
+          </div>
+        </header>
+        <main className="flex-1 overflow-y-auto">
+          {!ready && <Booting error={error} />}
+          {ready && (
+            <>
+              {tab === "dashboard" && <Dashboard />}
+              {tab === "setup" && <Setup />}
+              {tab === "features" && <Features />}
+              {tab === "settings" && <SettingsPage />}
+            </>
+          )}
+        </main>
+        <nav className="pb-safe shrink-0 border-t border-line bg-bg-elev grid grid-cols-4">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={cx(
+                "flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] transition-colors",
+                tab === t.id ? "text-accent font-medium" : "text-fg-mute",
+              )}
+            >
+              {t.icon}
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full w-full p-1.5">

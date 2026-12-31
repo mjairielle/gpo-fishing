@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">"GPO Autofish"</string>
+    <string name="main_activity_title">"GPO Autofish"</string>
+    <string name="accessibility_service_description">"Performs automated fishing touch holds and detects when Roblox is active."</string>
+</resources>

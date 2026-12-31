@@ -1,5 +1,5 @@
-#[cfg(not(target_os = "linux"))]
-compile_error!("gpo-autofish only supports Linux");
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+compile_error!("gpo-autofish only supports Linux and Android");
 
 pub mod app;
 pub mod bot;
@@ -7,29 +7,26 @@ pub mod commands;
 pub mod config;
 pub mod core;
 pub mod events;
+#[cfg(desktop)]
 pub mod hotkeys;
+#[cfg(desktop)]
 pub mod tray;
 pub mod webhook;
 pub mod windows;
 
 use tauri::Manager;
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let state = app::build_state();
-    tauri::Builder::default()
-        .manage(state)
+    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             windows::show_panel(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
-            let handle = app.handle().clone();
-            let st = app.state::<app::AppState>();
-            app::setup(&handle, &st)?;
-            Ok(())
-        })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "panel" {
@@ -41,6 +38,20 @@ pub fn run() {
                     windows::hide_guide(window.app_handle());
                 }
             }
+        });
+
+    builder
+        .setup(|app| {
+            #[cfg(target_os = "android")]
+            let dir = app.path().app_data_dir()?;
+            #[cfg(not(target_os = "android"))]
+            let dir = app::data_dir();
+            let state = app::build_state(dir);
+            app.manage(state);
+            let handle = app.handle().clone();
+            let st = app.state::<app::AppState>();
+            app::setup(&handle, &st)?;
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
@@ -78,10 +89,18 @@ pub fn run() {
             commands::app_quit,
             commands::open_url,
             commands::data_dir,
+            commands::android_permissions,
+            commands::android_request_overlay,
+            commands::android_open_accessibility,
+            commands::android_open_app_info,
+            commands::android_request_capture,
+            commands::android_launch_roblox,
+            commands::android_hud_show,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
+            #[cfg(desktop)]
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
                 if code.is_none() {
                     api.prevent_exit();
@@ -90,5 +109,7 @@ pub fn run() {
                     }
                 }
             }
+            #[cfg(not(desktop))]
+            let _ = (app, event);
         });
 }

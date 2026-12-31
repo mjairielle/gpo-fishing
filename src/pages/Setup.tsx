@@ -6,12 +6,17 @@ import type { OcrTest } from "../lib/types";
 import { Button, Kbd, KeyCapture, Pill, Row, Section, Segmented } from "../components/primitives";
 import { RegionField } from "../components/RegionField";
 import { PointField } from "../components/PointField";
+import { AndroidSetupCard } from "../components/AndroidSetupCard";
 
 export default function Setup() {
   const s = useStore((st) => st.settings);
   const roblox = useStore((st) => st.roblox);
   const ocrAvailable = useStore((st) => st.ocrAvailable);
   const update = useStore((st) => st.update);
+  const platform = useStore((st) => st.platform);
+  const androidPerms = useStore((st) => st.androidPerms);
+  const mobile = platform === "android";
+  const canEdit = mobile ? !!androidPerms?.overlay : !!roblox;
   const [open, setOpen] = useState<string | null>(null);
   const [ocr, setOcr] = useState<OcrTest | null>(null);
   const [ocrErr, setOcrErr] = useState<string | null>(null);
@@ -30,29 +35,39 @@ export default function Setup() {
 
   return (
     <div className="pb-4 pt-2">
-      <Section title="Getting started">
-        <Row
-          title={<span className="inline-flex items-center gap-2"><BookOpen size={14} className="text-accent" />How to set up</span>}
-          sub="Six animated steps from an empty hotbar to your first catch."
-          right={
-            <Button size="sm" kind="primary" onClick={() => api.guideOpen()}>
-              Open guide
-            </Button>
-          }
-        />
-      </Section>
+      {mobile ? (
+        <AndroidSetupCard />
+      ) : (
+        <Section title="Getting started">
+          <Row
+            title={<span className="inline-flex items-center gap-2"><BookOpen size={14} className="text-accent" />How to set up</span>}
+            sub="Six animated steps from an empty hotbar to your first catch."
+            right={
+              <Button size="sm" kind="primary" onClick={() => api.guideOpen()}>
+                Open guide
+              </Button>
+            }
+          />
+        </Section>
+      )}
 
       <Section title="Required">
         <Row
-          title={<Step done={!!roblox} label="Roblox window" />}
+          title={<Step done={!!roblox} label={mobile ? "Roblox app" : "Roblox window"} />}
           sub={roblox ? `${roblox.client.w} × ${roblox.client.h} · ${roblox.is_foreground ? "focused" : "background"}` : "Open Roblox and join GPO"}
           right={<Pill tone={roblox ? "ok" : "warn"}>{roblox ? "detected" : "not found"}</Pill>}
         />
         <Row
           title={<span className="inline-flex items-center gap-2"><PencilRuler size={14} className="text-accent" />Edit areas on screen</span>}
-          sub={<>Drag both areas directly over the game. Press <Kbd>{s.hotkeys.overlay}</Kbd> any time, <Kbd>Tab</Kbd> switches, <Kbd>Enter</Kbd> saves.</>}
+          sub={
+            mobile ? (
+              "Drag both areas directly over Roblox using the overlay editor."
+            ) : (
+              <>Drag both areas directly over the game. Press <Kbd>{s.hotkeys.overlay}</Kbd> any time, <Kbd>Tab</Kbd> switches, <Kbd>Enter</Kbd> saves.</>
+            )
+          }
           right={
-            <Button size="sm" kind="primary" disabled={!roblox} onClick={() => api.overlayOpenRegions()}>
+            <Button size="sm" kind="primary" disabled={!canEdit} onClick={() => api.overlayOpenRegions()}>
               Open editor
             </Button>
           }
@@ -86,20 +101,28 @@ export default function Setup() {
             {!s.features.auto_mouse_position && <PointField target="fishing_point" value={s.points.fishing} />}
           </div>
         </Row>
-        <Row
-          title={<Step done label="Rod key" />}
-          sub="Put the rod in slot 1 and empty the rest of your inventory. Fruit and shop keys live with their features."
-          open={open === "keys"}
-          onToggle={() => toggle("keys")}
-        >
-          <KeyRow label="Rod" value={s.keys.rod} onChange={(v) => update((x) => void (x.keys.rod = v))} />
-        </Row>
+        {!mobile && (
+          <Row
+            title={<Step done label="Rod key" />}
+            sub="Put the rod in slot 1 and empty the rest of your inventory. Fruit and shop keys live with their features."
+            open={open === "keys"}
+            onToggle={() => toggle("keys")}
+          >
+            <KeyRow label="Rod" value={s.keys.rod} onChange={(v) => update((x) => void (x.keys.rod = v))} />
+          </Row>
+        )}
       </Section>
 
       <Section title="Devil fruits">
         <Row
           title={<Step done={ocrAvailable} label="Text recognition" />}
-          sub={ocrAvailable ? "Tesseract OCR ready" : "tesseract-ocr not installed. Run: sudo apt install tesseract-ocr"}
+          sub={
+            ocrAvailable
+              ? "Tesseract OCR ready"
+              : mobile
+                ? "OCR unavailable on Android (v1)"
+                : "tesseract-ocr not installed. Run: sudo apt install tesseract-ocr"
+          }
           right={<Pill tone={ocrAvailable ? "ok" : "bad"}>{ocrAvailable ? "ready" : "unavailable"}</Pill>}
         />
         <Row

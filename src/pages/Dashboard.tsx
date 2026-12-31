@@ -7,6 +7,7 @@ import { Button, Pill, Section, cx, fmtRuntime } from "../components/primitives"
 import { StateBadge } from "../components/StateIcon";
 import { LogList } from "../components/LogList";
 import { LiveAreas } from "../components/LiveAreas";
+import { AndroidSetupCard } from "../components/AndroidSetupCard";
 
 export default function Dashboard() {
   const state = useStore((s) => s.state);
@@ -14,6 +15,10 @@ export default function Dashboard() {
   const stats = useStore((s) => s.stats);
   const roblox = useStore((s) => s.roblox);
   const settings = useStore((s) => s.settings);
+  const platform = useStore((s) => s.platform);
+  const androidPerms = useStore((s) => s.androidPerms);
+  const mobile = platform === "android";
+  const missingPerms = mobile && (!androidPerms?.overlay || !androidPerms?.accessibility || !androidPerms?.capture);
   const [runtime, setRuntime] = useState(stats.runtime_s);
   const active = isActive(state);
   const total = stats.total;
@@ -32,6 +37,7 @@ export default function Dashboard() {
 
   return (
     <div className="pb-4">
+      {missingPerms && <AndroidSetupCard />}
       <div className="px-4 pt-4 pb-3 flex items-center gap-3">
         <StateBadge state={state} />
         <div className="flex-1 min-w-0">
@@ -48,7 +54,13 @@ export default function Dashboard() {
         </div>
       </div>
       <div className="px-4 pb-3 text-[11px] text-fg-mute">
-        Press <span className="font-mono text-fg-dim">{hk}</span> anywhere to start or pause.
+        {mobile ? (
+          "Use the floating pill over Roblox to start, pause, or edit areas."
+        ) : (
+          <>
+            Press <span className="font-mono text-fg-dim">{hk}</span> anywhere to start or pause.
+          </>
+        )}
       </div>
 
       <Section title="All time">

@@ -4,9 +4,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app::AppState;
 use crate::config::{import_legacy, Settings};
-use crate::core::types::{PxPoint, PxRect, RelPoint, RelRect, WindowInfo};
+use crate::core::types::{AndroidPermissions, PxPoint, PxRect, RelPoint, RelRect, WindowInfo};
 use crate::core::vision;
 use crate::events::{BotState, Stats};
+#[cfg(desktop)]
 use crate::hotkeys;
 use crate::windows;
 
@@ -19,10 +20,17 @@ pub struct Snapshot {
     pub ocr_available: bool,
     pub settings: Settings,
     pub version: String,
+    pub platform: &'static str,
+    pub android_perms: Option<AndroidPermissions>,
 }
 
 #[tauri::command]
 pub fn snapshot(app: AppHandle, st: State<'_, AppState>) -> Snapshot {
+    #[cfg(target_os = "android")]
+    let (platform, android_perms) = ("android", Some(crate::core::platform::android::permissions()));
+    #[cfg(not(target_os = "android"))]
+    let (platform, android_perms) = ("linux", None);
+
     Snapshot {
         state: st.bot.state(),
         paused: st.bot.is_paused(),
@@ -31,6 +39,8 @@ pub fn snapshot(app: AppHandle, st: State<'_, AppState>) -> Snapshot {
         ocr_available: st.platform.ocr.available(),
         settings: st.settings.read().clone(),
         version: app.package_info().version.to_string(),
+        platform,
+        android_perms,
     }
 }
 
@@ -63,8 +73,7 @@ pub fn settings_get(st: State<'_, AppState>) -> Settings {
     st.settings.read().clone()
 }
 
-#[tauri::command]
-pub fn settings_set(app: AppHandle, st: State<'_, AppState>, mut settings: Settings) -> Result<(), String> {
+pub fn save_settings(app: &AppHandle, st: &AppState, mut settings: Settings) -> Result<(), String> {
     let (hotkeys_changed, hud_changed) = {
         let cur = st.settings.read();
         settings.ui.panel_offset = cur.ui.panel_offset;
@@ -73,14 +82,22 @@ pub fn settings_set(app: AppHandle, st: State<'_, AppState>, mut settings: Setti
     };
     *st.settings.write() = settings.clone();
     st.store.save(&settings).map_err(|e| e.to_string())?;
+    #[cfg(desktop)]
     if hotkeys_changed {
-        hotkeys::register(&app, &settings.hotkeys)?;
+        hotkeys::register(app, &settings.hotkeys)?;
     }
+    #[cfg(not(desktop))]
+    let _ = hotkeys_changed;
     if hud_changed {
-        windows::reposition(&app);
+        windows::reposition(app);
     }
     let _ = app.emit("settings:changed", &settings);
     Ok(())
+}
+
+#[tauri::command]
+pub fn settings_set(app: AppHandle, st: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+    save_settings(&app, &st, settings)
 }
 
 #[tauri::command]
@@ -146,27 +163,70 @@ pub struct OverlaySession {
 
 #[tauri::command]
 pub fn overlay_open(app: AppHandle, st: State<'_, AppState>, target: OverlayTarget) -> Result<OverlaySession, String> {
-    let roblox = st.roblox.read().map(|w| w.client).ok_or("Roblox window not found")?;
-    let origin = windows::show_overlay(&app, roblox, true)?;
-    let s = st.settings.read();
-    let (region, point) = match target {
-        OverlayTarget::BarRegion => (Some(s.regions.bar), None),
-        OverlayTarget::DropRegion => (Some(s.regions.drop), None),
-        OverlayTarget::FishingPoint => (None, Some(s.points.fishing)),
-        OverlayTarget::Purchase1 => (None, s.points.purchase[0]),
-        OverlayTarget::Purchase2 => (None, s.points.purchase[1]),
-        OverlayTarget::Purchase3 => (None, s.points.purchase[2]),
-        OverlayTarget::Fruit1 => (None, s.points.fruit[0]),
-        OverlayTarget::Fruit2 => (None, s.points.fruit[1]),
-        OverlayTarget::Bait1 => (None, s.points.bait[0]),
-        OverlayTarget::Bait2 => (None, s.points.bait[1]),
-    };
-    let session = OverlaySession { target, roblox, overlay_origin: origin, region, point };
-    *st.overlay_session.lock() = Some(serde_json::json!({ "kind": "single", "session": session }));
-    if let Some(o) = app.get_webview_window("overlay") {
-        let _ = o.emit("overlay:session", &session);
+    #[cfg(target_os = "android")]
+    {
+        if !crate::core::platform::android::permissions().overlay {
+            return Err("Enable 'Display over other apps' permission first".into());
+        }
+        let s = st.settings.read();
+        let (region, point) = match target {
+            OverlayTarget::BarRegion => (Some(s.regions.bar), None),
+            OverlayTarget::DropRegion => (Some(s.regions.drop), None),
+            OverlayTarget::FishingPoint => (None, Some(s.points.fishing)),
+            OverlayTarget::Purchase1 => (None, s.points.purchase[0]),
+            OverlayTarget::Purchase2 => (None, s.points.purchase[1]),
+            OverlayTarget::Purchase3 => (None, s.points.purchase[2]),
+            OverlayTarget::Fruit1 => (None, s.points.fruit[0]),
+            OverlayTarget::Fruit2 => (None, s.points.fruit[1]),
+            OverlayTarget::Bait1 => (None, s.points.bait[0]),
+            OverlayTarget::Bait2 => (None, s.points.bait[1]),
+        };
+        drop(s);
+        let is_region = matches!(target, OverlayTarget::BarRegion | OverlayTarget::DropRegion);
+        let target_str = serde_json::to_string(&target).map_err(|e| e.to_string())?.trim_matches('"').to_string();
+        let (x, y, w, h) = if is_region {
+            let r = region.unwrap_or(RelRect { x: 0.35, y: 0.3, w: 0.25, h: 0.3 });
+            (r.x, r.y, r.w, r.h)
+        } else {
+            let p = point.unwrap_or(RelPoint { x: 0.5, y: 0.5 });
+            (p.x, p.y, 0.0, 0.0)
+        };
+        windows::pause_for_overlay(&app);
+        crate::core::platform::android::launch_roblox();
+        if !crate::core::platform::android::open_single_picker(&target_str, is_region, x, y, w, h) {
+            windows::hide_overlay(&app);
+            return Err("Failed to open overlay picker".into());
+        }
+        let roblox = st.roblox.read().map(|w| w.client).unwrap_or(PxRect { x: 0, y: 0, w: 1920, h: 1080 });
+        let session = OverlaySession { target, roblox, overlay_origin: PxPoint { x: 0, y: 0 }, region, point };
+        *st.overlay_session.lock() = Some(serde_json::json!({ "kind": "single", "session": session }));
+        return Ok(session);
     }
-    Ok(session)
+
+    #[cfg(not(target_os = "android"))]
+    {
+        let roblox = st.roblox.read().map(|w| w.client).ok_or("Roblox window not found")?;
+        let origin = windows::show_overlay(&app, roblox, true)?;
+        let s = st.settings.read();
+        let (region, point) = match target {
+            OverlayTarget::BarRegion => (Some(s.regions.bar), None),
+            OverlayTarget::DropRegion => (Some(s.regions.drop), None),
+            OverlayTarget::FishingPoint => (None, Some(s.points.fishing)),
+            OverlayTarget::Purchase1 => (None, s.points.purchase[0]),
+            OverlayTarget::Purchase2 => (None, s.points.purchase[1]),
+            OverlayTarget::Purchase3 => (None, s.points.purchase[2]),
+            OverlayTarget::Fruit1 => (None, s.points.fruit[0]),
+            OverlayTarget::Fruit2 => (None, s.points.fruit[1]),
+            OverlayTarget::Bait1 => (None, s.points.bait[0]),
+            OverlayTarget::Bait2 => (None, s.points.bait[1]),
+        };
+        let session = OverlaySession { target, roblox, overlay_origin: origin, region, point };
+        *st.overlay_session.lock() = Some(serde_json::json!({ "kind": "single", "session": session }));
+        if let Some(o) = app.get_webview_window("overlay") {
+            let _ = o.emit("overlay:session", &session);
+        }
+        Ok(session)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -176,8 +236,8 @@ pub struct OverlayCommit {
     pub point: Option<RelPoint>,
 }
 
-#[tauri::command]
-pub fn overlay_commit(app: AppHandle, st: State<'_, AppState>, commit: OverlayCommit) -> Result<Settings, String> {
+pub fn apply_overlay_commit(app: &AppHandle, commit: OverlayCommit) -> Result<Settings, String> {
+    let st = app.state::<AppState>();
     let mut s = st.settings.read().clone();
     match commit.target {
         OverlayTarget::BarRegion => s.regions.bar = commit.region.ok_or("region required")?,
@@ -191,9 +251,14 @@ pub fn overlay_commit(app: AppHandle, st: State<'_, AppState>, commit: OverlayCo
         OverlayTarget::Bait1 => s.points.bait[0] = commit.point,
         OverlayTarget::Bait2 => s.points.bait[1] = commit.point,
     }
-    windows::hide_overlay(&app);
-    settings_set(app, st, s.clone())?;
+    windows::hide_overlay(app);
+    save_settings(app, &st, s.clone())?;
     Ok(s)
+}
+
+#[tauri::command]
+pub fn overlay_commit(app: AppHandle, commit: OverlayCommit) -> Result<Settings, String> {
+    apply_overlay_commit(&app, commit)
 }
 
 #[tauri::command]
@@ -210,16 +275,39 @@ pub struct RegionsSession {
 
 pub fn open_regions_editor(app: &AppHandle) -> Result<RegionsSession, String> {
     let st = app.state::<AppState>();
-    let roblox = st.roblox.read().map(|w| w.client).ok_or("Roblox window not found")?;
-    windows::show_overlay(app, roblox, true)?;
-    let s = st.settings.read();
-    let session = RegionsSession { roblox, bar: s.regions.bar, drop: s.regions.drop };
-    drop(s);
-    *st.overlay_session.lock() = Some(serde_json::json!({ "kind": "regions", "session": session }));
-    if let Some(o) = app.get_webview_window("overlay") {
-        let _ = o.emit("overlay:regions", &session);
+    #[cfg(target_os = "android")]
+    {
+        if !crate::core::platform::android::permissions().overlay {
+            return Err("Enable 'Display over other apps' permission first".into());
+        }
+        let s = st.settings.read();
+        let (bar, drop_r) = (s.regions.bar, s.regions.drop);
+        drop(s);
+        windows::pause_for_overlay(app);
+        crate::core::platform::android::launch_roblox();
+        if !crate::core::platform::android::open_regions_picker(bar, drop_r) {
+            windows::hide_overlay(app);
+            return Err("Failed to open regions editor".into());
+        }
+        let roblox = st.roblox.read().map(|w| w.client).unwrap_or(PxRect { x: 0, y: 0, w: 1920, h: 1080 });
+        let session = RegionsSession { roblox, bar, drop: drop_r };
+        *st.overlay_session.lock() = Some(serde_json::json!({ "kind": "regions", "session": session }));
+        return Ok(session);
     }
-    Ok(session)
+
+    #[cfg(not(target_os = "android"))]
+    {
+        let roblox = st.roblox.read().map(|w| w.client).ok_or("Roblox window not found")?;
+        windows::show_overlay(app, roblox, true)?;
+        let s = st.settings.read();
+        let session = RegionsSession { roblox, bar: s.regions.bar, drop: s.regions.drop };
+        drop(s);
+        *st.overlay_session.lock() = Some(serde_json::json!({ "kind": "regions", "session": session }));
+        if let Some(o) = app.get_webview_window("overlay") {
+            let _ = o.emit("overlay:regions", &session);
+        }
+        Ok(session)
+    }
 }
 
 #[tauri::command]
@@ -238,14 +326,19 @@ pub struct RegionsCommit {
     pub drop: RelRect,
 }
 
-#[tauri::command]
-pub fn overlay_commit_regions(app: AppHandle, st: State<'_, AppState>, commit: RegionsCommit) -> Result<Settings, String> {
+pub fn apply_regions_commit(app: &AppHandle, commit: RegionsCommit) -> Result<Settings, String> {
+    let st = app.state::<AppState>();
     let mut s = st.settings.read().clone();
     s.regions.bar = commit.bar;
     s.regions.drop = commit.drop;
-    windows::hide_overlay(&app);
-    settings_set(app, st, s.clone())?;
+    windows::hide_overlay(app);
+    save_settings(app, &st, s.clone())?;
     Ok(s)
+}
+
+#[tauri::command]
+pub fn overlay_commit_regions(app: AppHandle, commit: RegionsCommit) -> Result<Settings, String> {
+    apply_regions_commit(&app, commit)
 }
 
 #[tauri::command]
@@ -294,6 +387,9 @@ pub async fn ocr_test(st: State<'_, AppState>) -> Result<OcrTest, String> {
     let platform = st.platform.clone();
     blocking(move || {
         if !platform.ocr.available() {
+            #[cfg(target_os = "android")]
+            return Err("OCR is not supported on Android yet".into());
+            #[cfg(not(target_os = "android"))]
             return Err("Tesseract OCR is not installed (run: sudo apt install tesseract-ocr)".into());
         }
         let frame = platform.capture.grab(region.to_px(&roblox)).map_err(|e| e.to_string())?;
@@ -402,6 +498,107 @@ pub fn open_url(app: AppHandle, url: String) -> Result<(), String> {
 #[tauri::command]
 pub fn data_dir(st: State<'_, AppState>) -> String {
     st.store.dir().display().to_string()
+}
+
+#[tauri::command]
+pub fn android_permissions() -> AndroidPermissions {
+    #[cfg(target_os = "android")]
+    {
+        crate::core::platform::android::permissions()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        AndroidPermissions::default()
+    }
+}
+
+#[tauri::command]
+pub fn android_request_overlay() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        crate::core::platform::android::request_overlay();
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Err("Android only".into())
+    }
+}
+
+#[tauri::command]
+pub fn android_open_accessibility() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        crate::core::platform::android::open_accessibility();
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Err("Android only".into())
+    }
+}
+
+#[tauri::command]
+pub fn android_open_app_info() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        crate::core::platform::android::open_app_info();
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Err("Android only".into())
+    }
+}
+
+#[tauri::command]
+pub fn android_request_capture() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        crate::core::platform::android::request_capture();
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Err("Android only".into())
+    }
+}
+
+#[tauri::command]
+pub fn android_launch_roblox() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        if crate::core::platform::android::launch_roblox() {
+            Ok(())
+        } else {
+            Err("Roblox app not found (com.roblox.client)".into())
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Err("Android only".into())
+    }
+}
+
+#[tauri::command]
+pub fn android_hud_show(app: AppHandle, st: State<'_, AppState>, visible: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        if visible && !crate::core::platform::android::permissions().overlay {
+            return Err("Enable 'Display over other apps' permission first".into());
+        }
+        let mut s = st.settings.read().clone();
+        s.ui.hud_visible = visible;
+        save_settings(&app, &st, s)?;
+        crate::core::platform::android::set_hud_visible(visible);
+        crate::core::platform::android::emit_perms();
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, st, visible);
+        Err("Android only".into())
+    }
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {

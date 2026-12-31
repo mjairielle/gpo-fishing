@@ -129,28 +129,38 @@ pub fn zoom_reset(ctx: &Ctx) -> bool {
 pub fn initial_setup(ctx: &Ctx) -> bool {
     ctx.set_state(BotState::InitialSetup, None);
     let s = ctx.settings();
-    if s.features.auto_zoom && (!zoom_reset(ctx) || !ctx.sleep_ms(800)) {
-        return false;
+    #[cfg(target_os = "android")]
+    {
+        if s.features.auto_bait && !select_bait(ctx) {
+            return false;
+        }
+        return ctx.sleep_ms(1000);
     }
-    if s.features.auto_purchase && !purchase(ctx) {
-        return false;
-    }
-    if s.features.auto_bait {
-        if !s.features.auto_purchase {
-            if let Some(fp) = fishing_point(ctx) {
-                if !middle_click(ctx, fp) || !ctx.sleep_ms(150) {
-                    return false;
+    #[cfg(not(target_os = "android"))]
+    {
+        if s.features.auto_zoom && (!zoom_reset(ctx) || !ctx.sleep_ms(800)) {
+            return false;
+        }
+        if s.features.auto_purchase && !purchase(ctx) {
+            return false;
+        }
+        if s.features.auto_bait {
+            if !s.features.auto_purchase {
+                if let Some(fp) = fishing_point(ctx) {
+                    if !middle_click(ctx, fp) || !ctx.sleep_ms(150) {
+                        return false;
+                    }
                 }
             }
+            if !key_tap(ctx, Key::Char(s.keys.rod)) || !ctx.sleep_ms(500) {
+                return false;
+            }
+            if !select_bait(ctx) {
+                return false;
+            }
         }
-        if !key_tap(ctx, Key::Char(s.keys.rod)) || !ctx.sleep_ms(500) {
-            return false;
-        }
-        if !select_bait(ctx) {
-            return false;
-        }
+        ctx.sleep_ms(1000)
     }
-    ctx.sleep_ms(1000)
 }
 
 pub fn cast(ctx: &Ctx) -> bool {
@@ -164,6 +174,7 @@ pub fn cast(ctx: &Ctx) -> bool {
     if !ctx.sleep_ms(80) {
         return false;
     }
+    #[cfg(not(target_os = "android"))]
     if !right_click(ctx, p) || !ctx.sleep_ms(250) {
         return false;
     }
