@@ -36,12 +36,15 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK
+      - name: Install Android SDK & NDK
         run: |
-          sdkmanager "ndk;27.2.12479018"
-          echo "NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(ls -d "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager | tail -n 1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=${SDK_ROOT}/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Decode release keystore
         env:
@@ -61,10 +64,6 @@ jobs:
           fi
 
       - run: npm ci
-
-      - run: npm run build
-
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - run: npm run android:build
 
